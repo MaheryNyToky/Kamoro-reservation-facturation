@@ -132,6 +132,24 @@ class BookingService
             ]);
         }
 
+        if ($source === 'Booking') {
+            $invalidBookingRoomNumbers = Room::query()
+                ->whereIn('id', $roomSegments->pluck('room_id')->unique()->values())
+                ->where(function ($query) {
+                    $query
+                        ->where('type', '!=', 'Chambre Double')
+                        ->orWhere('model', 'not like', '%Supérieure%');
+                })
+                ->orderBy('room_number')
+                ->pluck('room_number');
+
+            if ($invalidBookingRoomNumbers->isNotEmpty()) {
+                throw ValidationException::withMessages([
+                    'room_ids' => 'Booking est limité aux chambres doubles supérieures : '.$invalidBookingRoomNumbers->implode(', '),
+                ]);
+            }
+        }
+
         $this->assertExtraCapacityWithinLimit(
             $data['check_in'],
             $data['check_out'],
@@ -469,6 +487,24 @@ class BookingService
             throw ValidationException::withMessages([
                 'room_ids' => 'Chambre(s) déjà occupée(s) : '.$conflictingRoomNumbers->implode(', '),
             ]);
+        }
+
+        if ($reservation->source === 'Booking') {
+            $invalidBookingRoomNumbers = Room::query()
+                ->whereIn('id', $roomIds)
+                ->where(function ($query) {
+                    $query
+                        ->where('type', '!=', 'Chambre Double')
+                        ->orWhere('model', 'not like', '%Supérieure%');
+                })
+                ->orderBy('room_number')
+                ->pluck('room_number');
+
+            if ($invalidBookingRoomNumbers->isNotEmpty()) {
+                throw ValidationException::withMessages([
+                    'room_ids' => 'Booking est limité aux chambres doubles supérieures : '.$invalidBookingRoomNumbers->implode(', '),
+                ]);
+            }
         }
 
         $segmentBeds = $hasCustomSegments
