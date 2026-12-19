@@ -119,9 +119,8 @@ class _StandaloneInvoiceDetailPageState
     quantity.dispose();
     if (values == null ||
         values[0].trim().isEmpty ||
-        int.tryParse(values[1]) == null) {
+        int.tryParse(values[1]) == null)
       return;
-    }
     setState(() => _busy = true);
     final response = await _api
         .postJson('/api/standalone-invoices/${_invoice['id']}/items', {
@@ -256,9 +255,8 @@ class _StandaloneInvoiceDetailPageState
     reference.dispose();
     if (values == null ||
         int.tryParse(values[0]) == null ||
-        int.parse(values[0]) < 1) {
+        int.parse(values[0]) < 1)
       return;
-    }
     setState(() => _busy = true);
     final response = await _api
         .postJson('/api/invoices/${_invoice['id']}/payments', {
@@ -295,9 +293,8 @@ class _StandaloneInvoiceDetailPageState
     setState(() => _busy = false);
     if (response.statusCode == 200) {
       final payload = jsonDecode(response.body)['invoice'];
-      if (payload is Map) {
+      if (payload is Map)
         setState(() => _invoice = Map<String, dynamic>.from(payload));
-      }
       _show(
         documentType == 'proforma'
             ? 'Proforma mise à jour.'
@@ -312,9 +309,8 @@ class _StandaloneInvoiceDetailPageState
     final url = _invoice['pdf_url']?.toString();
     if (url == null || url.isEmpty) throw Exception('Aucun PDF disponible.');
     final response = await http.get(Uri.parse(url));
-    if (response.statusCode != 200) {
+    if (response.statusCode != 200)
       throw Exception('Téléchargement PDF impossible.');
-    }
     return response.bodyBytes;
   }
 
@@ -901,6 +897,270 @@ class _StandaloneInvoicesPageState extends State<StandaloneInvoicesPage> {
   void _show(String message) => ScaffoldMessenger.of(
     context,
   ).showSnackBar(SnackBar(content: Text(message)));
+
+  Future<void> _showInvoice(Map<String, dynamic> invoice) async {
+    var currentInvoice = Map<String, dynamic>.from(invoice);
+    await showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final items = (currentInvoice['items'] as List<dynamic>? ?? [])
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList();
+          final payments = (currentInvoice['payments'] as List<dynamic>? ?? [])
+              .whereType<Map>()
+              .map((payment) => Map<String, dynamic>.from(payment))
+              .toList();
+          final issuedAt =
+              currentInvoice['issued_at']?.toString() ?? 'Date inconnue';
+          return AlertDialog(
+            title: Text(
+              currentInvoice['invoice_number']?.toString() ?? 'Facture',
+            ),
+            content: SizedBox(
+              width: 620,
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      currentInvoice['client_name']?.toString() ??
+                          'Client non renseigné',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    Text('Date de facture : $issuedAt'),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'Prestations / extras',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    ...items.map(
+                      (item) => ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(item['description']?.toString() ?? ''),
+                        subtitle: Text('Quantité : ${item['quantity'] ?? 1}'),
+                        trailing: Text(
+                          '${formatPrice(item['amount_ariary'])} Ar',
+                        ),
+                      ),
+                    ),
+                    const Divider(),
+                    Text(
+                      'Total : ${formatPrice(currentInvoice['total_amount_ariary'])} Ar',
+                      style: const TextStyle(fontWeight: FontWeight.w900),
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Paiements',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    ...payments.map(
+                      (payment) => ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          payment['payment_method']?.toString() ?? '',
+                        ),
+                        subtitle: Text(payment['created_at']?.toString() ?? ''),
+                        trailing: Text(
+                          '${formatPrice(payment['amount_ariary'])} Ar',
+                        ),
+                      ),
+                    ),
+                    Text(
+                      'Payé : ${formatPrice(currentInvoice['paid_amount_ariary'])} Ar · Reste : ${formatPrice(currentInvoice['balance_amount_ariary'])} Ar',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton.icon(
+                onPressed: () async {
+                  final result = await _addStandaloneItem(currentInvoice);
+                  if (result != null)
+                    setDialogState(() => currentInvoice = result);
+                },
+                icon: const Icon(Icons.add),
+                label: const Text('Ajouter un extra'),
+              ),
+              TextButton.icon(
+                onPressed: () async {
+                  final result = await _addStandalonePayment(currentInvoice);
+                  if (result != null)
+                    setDialogState(() => currentInvoice = result);
+                },
+                icon: const Icon(Icons.payments_outlined),
+                label: const Text('Ajouter un paiement'),
+              ),
+              if ((currentInvoice['pdf_url'] ?? '').toString().isNotEmpty)
+                TextButton.icon(
+                  onPressed: () => launchUrl(
+                    Uri.parse(currentInvoice['pdf_url'].toString()),
+                    mode: LaunchMode.externalApplication,
+                  ),
+                  icon: const Icon(Icons.picture_as_pdf),
+                  label: const Text('Voir la facture PDF'),
+                ),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Fermer'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    await _load();
+  }
+
+  Future<Map<String, dynamic>?> _addStandaloneItem(
+    Map<String, dynamic> invoice,
+  ) async {
+    final description = TextEditingController();
+    final amount = TextEditingController();
+    final quantity = TextEditingController(text: '1');
+    final values = await showDialog<List<String>>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Ajouter une prestation ou un extra'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: description,
+              decoration: const InputDecoration(labelText: 'Description *'),
+            ),
+            TextField(
+              controller: amount,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Prix unitaire (Ar) *',
+              ),
+            ),
+            TextField(
+              controller: quantity,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Quantité *'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, [
+              description.text,
+              amount.text,
+              quantity.text,
+            ]),
+            child: const Text('Ajouter'),
+          ),
+        ],
+      ),
+    );
+    description.dispose();
+    amount.dispose();
+    quantity.dispose();
+    if (values == null ||
+        values[0].trim().isEmpty ||
+        int.tryParse(values[1]) == null)
+      return null;
+    final response = await _api
+        .postJson('/api/standalone-invoices/${invoice['id']}/items', {
+          'description': values[0].trim(),
+          'amount_ariary': int.parse(values[1]),
+          'quantity': int.tryParse(values[2]) ?? 1,
+          'actor_name': widget.userName,
+          'actor_role': widget.role,
+        });
+    if (response.statusCode != 200) {
+      _show('Ajout impossible.');
+      return null;
+    }
+    return Map<String, dynamic>.from(
+      jsonDecode(response.body)['invoice'] as Map,
+    );
+  }
+
+  Future<Map<String, dynamic>?> _addStandalonePayment(
+    Map<String, dynamic> invoice,
+  ) async {
+    final amount = TextEditingController();
+    String method = 'Espèces';
+    final values = await showDialog<List<String>>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Text('Ajouter un paiement'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: amount,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Montant (Ar) *'),
+              ),
+              DropdownButtonFormField<String>(
+                initialValue: method,
+                items:
+                    const [
+                          'Espèces',
+                          'Carte Bancaire',
+                          'Mobile Money',
+                          'Chèque',
+                          'Virement',
+                        ]
+                        .map(
+                          (value) => DropdownMenuItem(
+                            value: value,
+                            child: Text(value),
+                          ),
+                        )
+                        .toList(),
+                onChanged: (value) => setState(() => method = value ?? method),
+                decoration: const InputDecoration(labelText: 'Méthode'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Annuler'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, [amount.text, method]),
+              child: const Text('Enregistrer'),
+            ),
+          ],
+        ),
+      ),
+    );
+    amount.dispose();
+    if (values == null ||
+        int.tryParse(values[0]) == null ||
+        int.parse(values[0]) < 1)
+      return null;
+    final response = await _api
+        .postJson('/api/invoices/${invoice['id']}/payments', {
+          'amount_ariary': int.parse(values[0]),
+          'payment_method': values[1],
+          'processed_by_name': widget.userName,
+          'processed_by_role': widget.role,
+        });
+    if (response.statusCode != 200) {
+      _show('Paiement impossible.');
+      return null;
+    }
+    return Map<String, dynamic>.from(
+      jsonDecode(response.body)['invoice'] as Map,
+    );
+  }
 
   List<Map<String, dynamic>> get _filteredInvoices {
     final query = _search.text.trim().toLowerCase();

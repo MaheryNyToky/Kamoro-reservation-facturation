@@ -1465,71 +1465,63 @@ class _ReceptionDashboardContent extends StatelessWidget {
     }
     final groupedCategories = _groupedCategories();
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 1120
-            ? 3
-            : constraints.maxWidth >= 680
-            ? 2
-            : 1;
-        const spacing = 16.0;
-        final cardWidth =
-            (constraints.maxWidth - spacing * (columns - 1)) / columns;
-
-        return ListView.separated(
-          key: const ValueKey('grid'),
-          padding: const EdgeInsets.fromLTRB(0, 0, 0, 96),
-          itemCount: groupedCategories.length,
-          separatorBuilder: (context, index) => const SizedBox(height: 22),
-          itemBuilder: (context, groupIndex) {
-            final group = groupedCategories[groupIndex];
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  group.title,
-                  style: const TextStyle(
-                    color: _ink,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: spacing,
-                  runSpacing: spacing,
-                  children: group.items.asMap().entries.map((entry) {
-                    final index = entry.key;
-                    final cat = entry.value;
-                    final suggestedPrice = _getAiSuggestedPrice(cat);
-                    return SizedBox(
-                      width: cardWidth,
-                      child: TweenAnimationBuilder<double>(
-                        tween: Tween(begin: 0, end: 1),
-                        duration: Duration(
-                          milliseconds: 240 + (index.clamp(0, 8) * 35),
-                        ),
-                        curve: Curves.easeOutCubic,
-                        builder: (context, value, child) {
-                          return Opacity(
-                            opacity: value,
-                            child: Transform.translate(
-                              offset: Offset(0, 10 * (1 - value)),
-                              child: child,
-                            ),
-                          );
-                        },
+    return ListView.separated(
+      key: const ValueKey('grid'),
+      padding: const EdgeInsets.fromLTRB(0, 0, 0, 96),
+      itemCount: groupedCategories.length,
+      separatorBuilder: (context, index) => const SizedBox(height: 22),
+      itemBuilder: (context, groupIndex) {
+        final group = groupedCategories[groupIndex];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              group.title,
+              style: const TextStyle(
+                color: _ink,
+                fontSize: 17,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 12),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: List.generate(group.items.length, (index) {
+                  final cat = group.items[index];
+                  final suggestedPrice = _getAiSuggestedPrice(cat);
+                  return Padding(
+                    padding: EdgeInsets.only(
+                      right: index == group.items.length - 1 ? 0 : 16,
+                    ),
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: 1),
+                      duration: Duration(
+                        milliseconds: 240 + (index.clamp(0, 8) * 35),
+                      ),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, value, child) {
+                        return Opacity(
+                          opacity: value,
+                          child: Transform.translate(
+                            offset: Offset(0, 10 * (1 - value)),
+                            child: child,
+                          ),
+                        );
+                      },
+                      child: SizedBox(
+                        width: 300,
                         child: AvailabilityCard(
                           category: Map<String, dynamic>.from(cat),
                           suggestedPrice: suggestedPrice,
                         ),
                       ),
-                    );
-                  }).toList(),
-                ),
-              ],
-            );
-          },
+                    ),
+                  );
+                }),
+              ),
+            ),
+          ],
         );
       },
     );

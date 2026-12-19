@@ -77,7 +77,7 @@ class AvailabilityService
                     ->orderBy('type')
                     ->orderBy('model')
                     ->get()
-                    ->groupBy(fn (Room $room) => $room->type.'|'.$room->base_price_ariary)
+                    ->groupBy(fn (Room $room) => $room->type.' ('.$room->model.')')
                     ->sortBy(fn (Collection $rooms) => $this->roomCategorySortKey($rooms->first()))
                     ->map(function (Collection $rooms) use ($occupiedRoomIds) {
                         $first = $rooms->first();
@@ -89,7 +89,7 @@ class AvailabilityService
                         return [
                             'identifier' => $first->identifier,
                             'type' => $first->type,
-                            'model' => $rooms->pluck('model')->unique()->sort()->implode(' / '),
+                            'model' => $first->model,
                             'base_price' => $first->base_price_ariary,
                             'fixed_price' => $first->base_price_ariary,
                             'is_fixed_price' => $rooms->every(fn (Room $room) => $room->is_fixed_price),
